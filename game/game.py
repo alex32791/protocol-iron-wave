@@ -3,7 +3,7 @@
 
 import pygame
 from constants import HQ_IMAGE, COLORS, UNITY_TYPES
-from units import *
+from units import IMAGE_DIR, Artillery, MachineGunner, Sniper, Soldier, Tank, load_frames
 
 # a class for the game
 class Game:
@@ -11,11 +11,13 @@ class Game:
     self.screen = screen
     self.screen_width = width
     self.screen_height = height
-    self.bar_height = 70  # Codex: Shared height for the button bar
+    self.bar_height = 70  # Shared height for the button bar
     self.running = True
 
     self.hq_image = pygame.image.load(HQ_IMAGE).convert_alpha()
     self.hq_image = pygame.transform.scale(self.hq_image, (150, 150))
+    self.battlefield = pygame.image.load(IMAGE_DIR / "battlefield.png").convert()
+    self.battlefield_scaled = None
 
     # load fonts
     self.font = pygame.font.SysFont("arial", 15)
@@ -30,7 +32,7 @@ class Game:
        UNITY_TYPES[4]: pygame.Rect(20 + button_space * 4, self.screen_height - 10 - 10, 140, 40)
     }
 
-    # Codex: BEGIN unit class mapping
+    # unit class mapping
     self.unit_classes = {
       "Soldier": Soldier,
       "Artillery": Artillery,
@@ -38,24 +40,33 @@ class Game:
       "Machine Gunner": MachineGunner,
       "Tank": Tank,
     }
-    # Codex: END unit class mapping
+    for unit_class in self.unit_classes.values():
+      unit_class.load_graphics()
+    self.attack_effects = {
+      name: load_frames(IMAGE_DIR / "effects", name)
+      for name in ("muzzle_flash", "explosion")
+    }
 
     # grid slots
     self.grid_cols = 8
     self.grid_rows = 24
 
     self.units = []
-    self.selected_unit = None  # Codex: Unit class awaiting a destination
+    self.selected_unit = None  # Unit class awaiting a destination
 
   # draws the game
   def draw_game(self):
-    # Codex: BEGIN draw the grid, placement highlights, and HQ
+    # draw the grid, placement highlights, and HQ
     self.update_layout()
     self.screen.fill(COLORS["CYAN"])
+    battlefield_size = (self.screen_width, self.screen_height - self.bar_height)
+    if min(battlefield_size) > 0:
+      if self.battlefield_scaled is None or self.battlefield_scaled.get_size() != battlefield_size:
+        self.battlefield_scaled = pygame.transform.scale(self.battlefield, battlefield_size)
+      self.screen.blit(self.battlefield_scaled, (0, 0))
     self.draw_gird()
     self.screen.blit(self.hq_image, self.hq_rect)
     self.draw_placement_highlights()
-    # Codex: END draw the grid, placement highlights, and HQ
 
     self.place_units()
 
@@ -64,7 +75,7 @@ class Game:
 
 
   def draw_buttons(self):
-    # Codex: Draw the button bar background
+    # Draw the button bar background
     bar = pygame.Rect(
       0, self.screen_height - self.bar_height,
       self.screen_width, self.bar_height
@@ -73,10 +84,9 @@ class Game:
 
     #draw buttons
     for label, rect in self.game_buttons.items():
-      # Codex: BEGIN highlight the selected unit button
+      # highlight the selected unit button
       selected = self.unit_classes[label] is self.selected_unit
       button_color = COLORS["GREEN"] if selected else COLORS["DARK_BLUE"]
-      # Codex: END highlight the selected unit button
       pygame.draw.rect(
         self.screen,
         button_color,
@@ -96,7 +106,7 @@ class Game:
     for rect in self.game_buttons.values():
       rect.bottom = self.screen_height - 10
 
-  # Codex: BEGIN grid layout and unit placement
+  # grid layout and unit placement
   def update_layout(self):
     self.resize_buttons()
     grid_height = max(0, self.screen_height - self.bar_height)
@@ -115,7 +125,7 @@ class Game:
     bottom = round(self.grid_y + (row + size) * self.slot_size)
     return pygame.Rect(left, top, right - left, bottom - top)
 
-  # Codex: BEGIN validate each occupied cell
+  # validate each occupied cell
   def valid_placements(self, unit_class):
     occupied = {
       cell
@@ -129,7 +139,6 @@ class Game:
           for x, y in unit_class.footprint(col, row)
         ):
           yield col, row
-  # Codex: END validate each occupied cell
 
   def draw_placement_highlights(self):
     if self.selected_unit is None or self.slot_size <= 0:
@@ -143,11 +152,10 @@ class Game:
       if cell.collidepoint(mouse_pos):
         hovered_cell = (col, row)
 
-    # Codex: BEGIN preview the exact cells the unit will occupy
+    # preview the exact cells the unit will occupy
     if hovered_cell is not None:
       for col, row in self.selected_unit.footprint(*hovered_cell):
         pygame.draw.rect(self.screen, COLORS["GOLD"], self.grid_rect(col, row, 1), 3)
-    # Codex: END preview the exact cells the unit will occupy
 
   def handle_event(self, event):
     if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
@@ -173,49 +181,46 @@ class Game:
         self.units.append(unit)
         self.selected_unit = None
         return
-  # Codex: END grid layout and unit placement
 
-  # Codex: BEGIN draw and update units in grid coordinates
+  # draw and update units in grid coordinates
   def place_units(self):
     for unit in self.units:
-      unit.draw(self.screen, self.grid_rect)
+      unit.draw(self.screen, self.grid_rect, self.attack_effects)
 
   def update(self, dt):
     for unit in self.units:
-      unit.move(dt)
-  # Codex: END draw and update units in grid coordinates
+      unit.update(dt)
 
   # draws grid on screen
   def draw_gird(self):
-    # Codex: BEGIN use the shared grid layout
+    # use the shared grid layout
     if self.slot_size <= 0:
       return
 
     grid = self.grid_rect(0, 0, 1)
     grid_right = round(self.grid_x + self.grid_cols * self.slot_size)
     grid_bottom = round(self.grid_y + self.grid_rows * self.slot_size)
-    # Codex: END use the shared grid layout
 
     for col in range(self.grid_cols + 1):
-      x = self.grid_rect(col, 0, 1).left  # Codex: Align lines with cells
+      x = self.grid_rect(col, 0, 1).left  # Align lines with cells
       line_width = 3 if col % 2 == 0 else 1
 
       pygame.draw.line(
         self.screen,
         COLORS["DARK_BLUE"],
-        (x, grid.top),  # Codex: Use shared grid edges
+        (x, grid.top),  # Use shared grid edges
         (x, grid_bottom),
         line_width
       )
 
     for row in range(self.grid_rows + 1):
-      y = self.grid_rect(0, row, 1).top  # Codex: Align lines with cells
+      y = self.grid_rect(0, row, 1).top  # Align lines with cells
       line_width = 3 if row % 2 == 0 else 1
 
       pygame.draw.line(
         self.screen,
         COLORS["DARK_BLUE"],
-        (grid.left, y),  # Codex: Use shared grid edges
+        (grid.left, y),  # Use shared grid edges
         (grid_right, y),
         line_width
       )
