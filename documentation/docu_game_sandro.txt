@@ -1,0 +1,10 @@
+Dokumentation Sandro Rafling
+
+Erstellung des Titelscreens
+Generierung der Stimme der Ansagerin des Gametitles mit ElevenLab
+Generierung des Titlesongs mit stable Audio
+Schneiden der Sound Dateien mit Audacity
+Einbindung der Sound Dateien in den Mainscreen
+
+
+

@@ -111,6 +111,21 @@ def main():
 
     pygame.init()
 
+    # load voice
+    ai_voice = pygame.mixer.Sound("sounds/voice.mp3")
+    ai_voice.set_volume(0.8)
+
+    # load background music
+    pygame.mixer.music.load("sounds/background_music.wav")
+    pygame.mixer.music.set_volume(0.3)
+
+    # first state
+    state = TITLE_STATE
+
+    # delay voice and music by 1 seconds
+    pygame.time.set_timer(pygame.USEREVENT, 500, loops=1)
+
+
     # get screen dimensions
     display_info = pygame.display.Info()
     screen_width = display_info.current_w
@@ -140,8 +155,6 @@ def main():
     # start main game loop
     running = True
 
-    # first state
-    state = TITLE_STATE
 
     # clock for movement
     clock = pygame.time.Clock()
@@ -154,13 +167,27 @@ def main():
 
         # handle game events
         for event in pygame.event.get():
-            if event.type == pygame.QUIT:
+
+            if event.type == pygame.USEREVENT:
+                # play voice
+                ai_voice.play()
+
+                # Start music after voice has finished
+                pygame.time.set_timer(
+                    pygame.USEREVENT + 1,
+                    int(ai_voice.get_length() * 1000),
+                    loops=1
+                )
+
+            elif event.type == pygame.USEREVENT + 1:
+                pygame.mixer.music.play(-1)
+
+            elif event.type == pygame.QUIT:
                 running = False
 
-            elif state == GAME_STATE:
-                game.handle_event(event)
-
             elif state == TITLE_STATE:
+                
+
                 #check mouse clicks
                 if event.type == pygame.MOUSEBUTTONDOWN:
                     if event.button == 1:
@@ -177,17 +204,28 @@ def main():
                                     game = Game(screen, screen_width, screen_height)
                                     state = GAME_STATE
 
+        
+
+            elif state == GAME_STATE:
+                game.handle_event(event)
+
+        # update and draw screen
         if state == TITLE_STATE:
-            # creates the title screen
-            draw_title_screen(screen, background, button_rects, screen_width, screen_height)
+            draw_title_screen(
+                screen,
+                background,
+                button_rects,
+                screen_width,
+                screen_height
+            )
 
         elif state == GAME_STATE:
-            # creates and updates the game screen
-            game.update(dt)  # Update unit movement with elapsed time
+            game.update(dt)
             game.draw_game()
 
         # update display
         pygame.display.flip()
+            
 
     # shut down pygame
     pygame.quit()
