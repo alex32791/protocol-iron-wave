@@ -3,10 +3,6 @@
 
 from pathlib import Path
 
-# cdefine strings
-TITLE_STATE = "title"
-GAME_STATE = "game"
-
 # define colors
 COLORS = {
   "WHITE": (255, 255, 255),
@@ -19,14 +15,10 @@ COLORS = {
   "GREEN": (0, 100, 0)
 }
 
-#define menu buttons
-BUTTON_LABELS = ["START", "CREDITS", "OPTIONS", "EXIT"]
-BUTTON_WIDTH = 300
-BUTTON_HEIGHT = 60
-BUTTON_SPACING = 20
-
 # paths to all images for the game
-TITLE_BACKGROUND = Path(__file__).parent / "images" / "background.png"
+TITLE_BACKGROUND = Path(__file__).parent / "images" / "robot-wave-title.png"
+BATTLEFIELD_COLS = 48
+BATTLEFIELD_ROWS = 24
 HQ_IMAGE = Path(__file__).parent / "images" / "headquarters.png"
 
 # define units name
