@@ -6,8 +6,10 @@ from math import atan2, ceil, cos, floor, hypot, lcm, pi, sin
 from random import shuffle
 
 import pygame
+import ui
 from constants import BATTLEFIELD_COLS, BATTLEFIELD_ROWS, HQ_IMAGE, COLORS, UNITY_TYPES
 from units import IMAGE_DIR, Artillery, MachineGunner, Sniper, Soldier, Tank, Unit, load_frames
+from sound_effects import SoundEffects
 
 # KI-unterstützt: Gegnerprofile mit eigenem Leben, Tempo, Schaden, Reichweite und Schussintervall.
 ENEMY_PROFILES = (
@@ -41,10 +43,11 @@ class Projectile:
 # a class for the game
 class Game:
   def __init__(self, screen, width, height):
+    self.sfx = SoundEffects()
     self.screen = screen
     self.screen_width = width
     self.screen_height = height
-    self.bar_height = 70  # Shared height for the button bar
+    self.bar_height = 94
 
     self.hq_original = pygame.image.load(HQ_IMAGE).convert_alpha()
     self.hq_image = self.hq_original
@@ -67,6 +70,7 @@ class Game:
     }
     for unit_class in self.unit_classes.values():
       unit_class.load_graphics()
+    self.card_icons = {}
     self.attack_effects = {"muzzle_flash": load_frames(IMAGE_DIR / "effects", "muzzle_flash")}
     self.explosion_frames = load_frames(IMAGE_DIR / "effects", "explosion")
 
@@ -111,44 +115,56 @@ class Game:
 
 
   def draw_buttons(self):
-    # Draw the button bar background
-    bar = pygame.Rect(
-      0, self.screen_height - self.bar_height,
-      self.screen_width, self.bar_height
-    )
-    pygame.draw.rect(self.screen, (35, 45, 60), bar)
-
-    #draw buttons
+    bar = pygame.Rect(0, max(0, self.screen_height - self.bar_height),
+                      self.screen_width, self.bar_height)
+    pygame.draw.rect(self.screen, ui.BG, bar)
+    pygame.draw.line(self.screen, ui.ACCENT, bar.topleft, bar.topright, 2)
+    ui.label(self.screen, "EINHEITEN  /  AUFSTELLUNG", (10, bar.top + 5), 11, ui.MUTED, True)
+    mouse = pygame.mouse.get_pos()
+    names = {"Soldier": "Infanterie", "Artillery": "Artillerie",
+             "Sniper": "Scharfschütze", "Machine Gunner": "MG-Trupp", "Tank": "Panzer"}
     for label, rect in self.game_buttons.items():
-      # highlight the selected unit button
       unit_class = self.unit_classes[label]
       affordable = self.coins >= unit_class.cost
       selected = unit_class is self.selected_unit
-      button_color = COLORS["GREEN"] if selected else COLORS["DARK_BLUE"]
-      if not affordable:
-        button_color = (55, 60, 68)
-      pygame.draw.rect(
-        self.screen,
-        button_color,
-        rect,
-        border_radius=10
-      )
-
-      text_color = COLORS["WHITE"] if affordable else COLORS["STEEL_GREY"]
-      name = self.font.render(label, True, text_color)
-      price = self.font.render(f"{unit_class.cost} coins", True, COLORS["GOLD"] if affordable else text_color)
-      self.screen.blit(name, name.get_rect(center=(rect.centerx, rect.centery - 9)))
-      self.screen.blit(price, price.get_rect(center=(rect.centerx, rect.centery + 9)))
+      fill = ui.PANEL_LIGHT if affordable and rect.collidepoint(mouse) else ui.PANEL
+      ui.panel(self.screen, rect, fill, ui.ACCENT if selected else ui.BORDER, 7)
+      if selected:
+        pygame.draw.line(self.screen, ui.ACCENT, (rect.left+8, rect.top+2),
+                         (rect.right-8, rect.top+2), 2)
+      icon_size = min(38, max(0, rect.width // 4))
+      text_left = rect.left + 8
+      if icon_size >= 18:
+        key = (unit_class, icon_size, affordable)
+        if key not in self.card_icons:
+          sprite = unit_class.frames["idle"][0]
+          icon = pygame.transform.smoothscale(sprite, (icon_size, icon_size))
+          if not affordable:
+            icon.set_alpha(115)
+          self.card_icons[key] = icon
+        icon = self.card_icons[key]
+        self.screen.blit(icon, icon.get_rect(midleft=(text_left, rect.centery)))
+        text_left += icon_size + 5
+      size = 14 if rect.width >= 145 else 11
+      short = {"Soldier": "Inf.", "Artillery": "Art.", "Sniper": "Scharf.",
+               "Machine Gunner": "MG", "Tank": "Pz."}
+      name = names[label] if rect.width >= 145 else short[label]
+      color = ui.TEXT if affordable else ui.MUTED
+      ui.label(self.screen, name, (text_left, rect.centery-9), size, color, True, "midleft")
+      price = f"{unit_class.cost} Münzen" if rect.width >= 110 else str(unit_class.cost)
+      ui.label(self.screen, price, (text_left, rect.centery+10),
+               max(10, size-2), ui.ACCENT if affordable else ui.MUTED, False, "midleft")
 
   def resize_buttons(self):
-    # get new screen size
     self.screen_width, self.screen_height = self.screen.get_size()
-
-    button_space = min(150, self.screen_width // len(self.game_buttons))
+    count = len(self.game_buttons)
+    gap = 6 if self.screen_width >= 500 else 2
+    card_width = max(1, min(200, (self.screen_width - gap * (count+1)) // count))
+    total = card_width * count + gap * (count-1)
+    left = max(0, (self.screen_width - total) // 2)
     for index, rect in enumerate(self.game_buttons.values()):
-      rect.width = max(1, button_space - 8)
-      rect.left = 4 + index * button_space
-      rect.bottom = self.screen_height - 10
+      rect.update(left + index * (card_width+gap), max(0, self.screen_height-71),
+                  card_width, 62)
 
   # grid layout and unit placement
   def update_layout(self):
@@ -295,6 +311,8 @@ class Game:
         self.aim_placement = None
         unit_class = self.unit_classes[label]
         self.selected_unit = unit_class if self.coins >= unit_class.cost else None
+        if self.selected_unit is not None:
+          self.sfx.play("select")
         return
 
     if self.slot_size <= 0:
@@ -356,6 +374,7 @@ class Game:
     self.coins -= unit_class.cost
     self.units.append(unit)
     self.selected_unit = None
+    self.sfx.play("deploy")
 
   # draw and update units in grid coordinates
   def place_units(self):
@@ -385,38 +404,59 @@ class Game:
       center = self.grid_rect(*position, 0).topleft
       self.screen.blit(image, image.get_rect(center=center))
 
-    wave_status = f"Wave {self.wave}"
-    if self.wave_preparing:
-      wave_status += f"   |   Arrival in {self.spawn_timer:.0f}s"
-    else:
-      wave_status += f"   |   Enemies: {len(self.enemies) + self.enemies_to_spawn}"
-    if self.unit_to_move is not None:
-      wave_status += "   |   Click a free position"
-    if self.aim_placement is not None:
-      if self.selected_unit.target_zone_radius:
-        wave_status += "   |   Click to set bombardment area"
-      else:
-        wave_status += "   |   Click to confirm firing direction"
-    elif self.selected_unit is not None:
-      if self.selected_unit.target_zone_radius:
-        wave_status += "   |   Choose position, then target area"
-      elif self.selected_unit.fire_half_angle:
-        wave_status += "   |   Choose position, then aim"
-    status = self.font.render(
-      f"HQ: {self.hq_health}/{HQ_MAX_HEALTH}   |   Coins: {self.coins}   |   {wave_status}",
-      True, COLORS["WHITE"]
-    )
-    panel = status.get_rect(topleft=(10, 10))
-    pygame.draw.rect(self.screen, COLORS["DARK_BLUE"], panel.inflate(12, 8), border_radius=4)
-    self.screen.blit(status, panel)
+    self.draw_hud()
 
+  def draw_hud(self):
+    width = self.screen_width
+    if width < 100:
+      return
+    margin = 10
+    hud = pygame.Rect(margin, margin, min(width - 2*margin, 510), 57)
+    ui.panel(self.screen, hud, ui.BG, ui.BORDER)
+    segment = hud.width // 3
+    for i in (1, 2):
+      x = hud.left + i * segment
+      pygame.draw.line(self.screen, ui.BORDER, (x, hud.top+8), (x, hud.bottom-8))
+    for i, (caption, value, color) in enumerate((
+        ("HQ", f"{self.hq_health}/{HQ_MAX_HEALTH}", ui.DANGER if self.hq_health < HQ_MAX_HEALTH * .3 else ui.CYAN),
+        ("MÜNZEN", str(self.coins), ui.ACCENT),
+        ("WELLE", str(self.wave), ui.TEXT))):
+      x = hud.left + i * segment + 8
+      ui.label(self.screen, caption, (x, hud.top+5), 11, ui.MUTED, True)
+      ui.label(self.screen, value, (x, hud.top+19), 18, color, True)
+    if segment >= 45:
+      bar = pygame.Rect(hud.left+8, hud.bottom-8, segment-16, 3)
+      pygame.draw.rect(self.screen, ui.BORDER, bar)
+      bar.width = round(bar.width * self.hq_health / HQ_MAX_HEALTH)
+      pygame.draw.rect(self.screen, ui.CYAN, bar)
     if self.hq_health == 0:
-      message = self.font.render("HQ destroyed  |  Press R to restart", True, COLORS["WHITE"])
-      panel = message.get_rect(center=self.screen.get_rect().center)
-      pygame.draw.rect(self.screen, COLORS["DARK_BLUE"], panel.inflate(30, 20), border_radius=8)
-      self.screen.blit(message, panel)
+      overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+      overlay.fill((8, 13, 20, 165))
+      self.screen.blit(overlay, (0, 0))
+      panel = pygame.Rect(0, 0, min(340, width-20), 94)
+      panel.center = self.screen.get_rect().center
+      ui.panel(self.screen, panel, ui.PANEL, ui.DANGER)
+      ui.label(self.screen, "Hauptquartier zerstört", (panel.centerx, panel.top+28),
+               20, ui.TEXT, True, "center")
+      ui.label(self.screen, "R drücken zum Neustart", (panel.centerx, panel.top+65),
+               14, ui.MUTED, False, "center")
+      return
+    if self.aim_placement is not None:
+      message = "Zielbereich wählen" if self.selected_unit.target_zone_radius else "Ausrichtung bestätigen"
+    elif self.selected_unit is not None:
+      message = "Position wählen"
+    elif self.unit_to_move is not None:
+      message = "Neuen Wachpunkt wählen"
+    elif self.wave_preparing:
+      message = f"Nächste Welle in {max(0, self.spawn_timer):.0f} s"
+    else:
+      message = f"Gegner im Feld: {len(self.enemies) + self.enemies_to_spawn}"
+    hint = ui.font(13, True).render(message, True, ui.TEXT)
+    hint_rect = hint.get_rect(topleft=(margin+9, hud.bottom+10))
+    if hint_rect.right + 8 <= width:
+      ui.panel(self.screen, hint_rect.inflate(16, 8), ui.PANEL, ui.BORDER, 5)
+      self.screen.blit(hint, hint_rect)
 
-  # KI-unterstützt: Beschädigte Einheiten zählen anteilig. Guthaben zählt erst nach einem Kauf.
   def enemy_count_for_wave(self):
     if self.wave == 1:
       return 3
@@ -450,6 +490,7 @@ class Game:
     if self.wave_preparing:
       self.enemies_to_spawn = self.enemy_count_for_wave()
       self.wave_preparing = False
+      self.sfx.play("wave")
 
     profile_index = (self.wave + self.enemies_to_spawn - 2) % min(self.wave + 1, len(ENEMY_PROFILES))
     unit_class, health, speed, damage, fire_range, fire_interval = ENEMY_PROFILES[profile_index]
@@ -492,6 +533,7 @@ class Game:
   def fire(self, unit, position, target=None):
     if not unit.start_attack():
       return
+    self.sfx.play("attack")
     origin = unit.center()
     unit.facing_left = position[0] < origin[0]
     unit.aim_direction = (position[0] - origin[0], position[1] - origin[1])
@@ -502,7 +544,10 @@ class Game:
 
   def apply_damage(self, target, amount):
     if target is None:
+      previous_health = self.hq_health
       self.hq_health = max(0, self.hq_health - amount)
+      if previous_health > 0 and self.hq_health == 0:
+        self.sfx.play("defeat")
       return
 
     # KI-unterstützt: Jeder ausgeschaltete Gegner zahlt seine Prämie genau einmal.
@@ -538,6 +583,7 @@ class Game:
       if not radius:
         continue
       self.explosions.append((projectile.destination, radius, EXPLOSION_TIME))
+      self.sfx.play("impact")
       if direct_hit:
         self.apply_damage(target, projectile.source.attack)
       opponents = self.units if projectile.source.is_enemy else self.enemies

@@ -2,12 +2,15 @@ from pathlib import Path
 
 import pygame
 
+import ui
+
 from constants import TITLE_BACKGROUND
 from game import Game
 
 
 class TitleScreen:
-    # KI-unterstützt: Neues Hauptmenü mit KI-Titelmotiv, Tastaturkürzeln und Größenanpassung.
+    """Responsive title screen with artwork and keyboard navigation."""
+
     def __init__(self):
         self.background = pygame.image.load(TITLE_BACKGROUND).convert()
         self.surface = None
@@ -16,58 +19,42 @@ class TitleScreen:
     def layout(self, size):
         if self.surface is not None and self.surface.get_size() == size:
             return
-
-        width, height = size
-        self.surface = pygame.Surface(size)
-        self.surface.fill((15, 21, 28))
-        margin = max(14, min(width, height) // 12)
-        wide = width >= 820
-        content_width = width // 2 - margin if wide else width - 2 * margin
-        title_size = max(18, min(94, content_width // 5, height // 6))
-        ui_size = max(12, min(21, height // 23))
-        title_font = pygame.font.SysFont("bahnschrift,arial", title_size, bold=True)
-        self.ui_font = pygame.font.SysFont("bahnschrift,arial", ui_size)
-        self.button_font = pygame.font.SysFont("bahnschrift,arial", ui_size, bold=True)
-        accent = (237, 177, 82)
-
-        if height >= 240:
-            frame = self.surface.get_rect()
-            if wide:
-                frame = pygame.Rect(width // 2 + 12, margin, width // 2 - margin - 12, height - 2 * margin)
-            scale = max(frame.width / self.background.get_width(), frame.height / self.background.get_height())
-            image_size = (
-                max(frame.width, round(self.background.get_width() * scale)),
-                max(frame.height, round(self.background.get_height() * scale)),
-            )
-            artwork = pygame.transform.smoothscale(self.background, image_size)
-            crop = pygame.Rect(0, 0, *frame.size)
-            crop.center = artwork.get_rect().center
-            self.surface.blit(artwork, frame, crop)
-            if wide:
-                pygame.draw.rect(self.surface, (101, 114, 125), frame, 1)
-            else:
-                shade = pygame.Surface(size, pygame.SRCALPHA)
-                shade.fill((9, 15, 23, 205))
-                self.surface.blit(shade, (0, 0))
-
-        y = max(8, (height - (2 * title_size + 5 * ui_size + 75)) // 2)
-        for line, color in (("PROTOCOL", (237, 240, 240)), ("IRON WAVE", accent)):
-            text = title_font.render(line, True, color)
-            self.surface.blit(text, (margin, y))
-            y += title_size
-
-        y += 14
-        if height >= 310:
-            for line in ("Verteidige dein HQ gegen Roboterwellen.", "Setze Einheiten im Raster ein und rüste nach."):
-                text = self.ui_font.render(line, True, (178, 191, 201))
-                self.surface.blit(text, (margin, y))
-                y += ui_size + 4
-            y += 16
-
-        button_height = ui_size + 19
-        start = pygame.Rect(margin, y, min(content_width, 224), button_height)
-        exit_button = pygame.Rect(start.left, start.bottom + 8, start.width, button_height)
-        self.buttons = {"START": start, "EXIT": exit_button}
+        w, h = size
+        self.surface = ui.cover(self.background, size)
+        shade = pygame.Surface(size, pygame.SRCALPHA)
+        edge = int(w * (0.72 if w >= 700 else 1.15))
+        for x in range(w):
+            alpha = round(245 * max(0, 1 - max(0, x - edge * 0.48) / (edge * 0.52)) ** 1.4)
+            pygame.draw.line(shade, (*ui.BG, alpha), (x, 0), (x, h))
+        self.surface.blit(shade, (0, 0))
+        margin = max(12, min(w, h) // 15)
+        scale = max(0.55, min(1.25, h / 650, w / 850))
+        small = max(10, round(13 * scale))
+        title_size = max(18, round(min(76 * scale, w / 7.5)))
+        if h >= 250:
+            ui.label(self.surface, "P / IW", (margin, margin), small, ui.ACCENT, True)
+            ui.label(self.surface, "TACTICAL DEFENSE", (margin + round(58 * scale), margin), small, ui.MUTED, True)
+            pygame.draw.line(self.surface, ui.BORDER, (margin, margin + 24), (min(w-margin, margin+round(260*scale)), margin+24))
+        y = max(margin + 32, int(h * 0.25)) if h >= 250 else 5
+        for line, color in (("PROTOCOL", ui.TEXT), ("IRON WAVE", ui.ACCENT)):
+            ui.label(self.surface, line, (margin, y), title_size, color, True)
+            y += int(title_size * 1.05)
+        y += max(4, int(13 * scale))
+        if h >= 320:
+            ui.label(self.surface, "Verteidige dein Hauptquartier.", (margin, y), round(19*scale), ui.TEXT)
+            y += int(25 * scale)
+            ui.label(self.surface, "Platziere Einheiten und halte die Wellen auf.", (margin, y), round(16*scale), ui.MUTED)
+            y += int(30 * scale)
+        y += max(3, int(12 * scale))
+        bh = max(23, int(43 * scale))
+        bw = max(1, min(w - 2*margin, int(245 * scale)))
+        self.buttons = {
+            "START": pygame.Rect(margin, y, bw, bh),
+            "EXIT": pygame.Rect(margin, y + bh + 6, bw, bh),
+        }
+        if h >= 420:
+            ui.label(self.surface, "SYSTEM  /  BEREIT", (margin, h-margin), small, ui.MUTED, True, "bottomleft")
+            pygame.draw.circle(self.surface, ui.CYAN, (w-margin-5, h-margin-5), 4)
 
     def draw(self, screen):
         self.layout(screen.get_size())
@@ -75,18 +62,13 @@ class TitleScreen:
         mouse = pygame.mouse.get_pos()
         for action, rect in self.buttons.items():
             primary = action == "START"
-            hovered = rect.collidepoint(mouse)
-            if primary:
-                fill = (255, 204, 117) if hovered else (237, 177, 82)
-            else:
-                fill = (52, 65, 77) if hovered else (29, 39, 49)
-            pygame.draw.rect(screen, fill, rect, border_radius=4)
-            label = "Spiel starten" if primary else "Beenden"
-            color = (15, 21, 28) if primary else (237, 240, 240)
-            text = self.button_font.render(label, True, color)
-            screen.blit(text, text.get_rect(midleft=(rect.left + 12, rect.centery)))
-            shortcut = self.ui_font.render("Enter" if primary else "Esc", True, color)
-            screen.blit(shortcut, shortcut.get_rect(midright=(rect.right - 12, rect.centery)))
+            hover = rect.collidepoint(mouse)
+            fill = (255, 202, 105) if primary and hover else ui.ACCENT if primary else ui.PANEL_LIGHT if hover else ui.PANEL
+            ui.panel(screen, rect, fill, ui.ACCENT if primary else ui.BORDER, 6)
+            color = ui.BG if primary else ui.TEXT
+            size = max(10, min(18, rect.height // 3))
+            ui.label(screen, "Spiel starten" if primary else "Beenden", (rect.left+10, rect.centery), size, color, True, "midleft")
+            ui.label(screen, "Enter" if primary else "Esc", (rect.right-10, rect.centery), max(10, size-2), color, False, "midright")
 
     def action(self, event, size):
         if event.type == pygame.KEYDOWN:
