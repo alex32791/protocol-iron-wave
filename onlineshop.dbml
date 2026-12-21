@@ -1,0 +1,53 @@
+Table kunden {
+  id integer [primary key]
+  name varchar
+  email varchar [not null, unique]
+  adresse varchar
+}
+
+Table produkte {
+  id integer [primary key]
+  name varchar
+  preis decimal(10,2)
+  lagerbestand integer
+}
+
+Table bestellungen {
+  id integer [primary key]
+  kunden_id integer [not null]
+  bestelldatum timestamp
+  status varchar
+}
+
+Table bestellpositionen {
+  id integer [primary key]
+  bestellung_id integer [not null]
+  produkt_id integer [not null]
+  menge integer
+  einzelpreis decimal(10,2) [note: 'Preis zum Zeitpunkt der Bestellung']
+}
+
+Ref: bestellungen.kunden_id > kunden.id
+Ref: bestellpositionen.bestellung_id > bestellungen.id
+Ref: bestellpositionen.produkt_id > produkte.id
+
+Records kunden(id, name, email, adresse) {
+  1, 'Anna Meier', 'anna@example.com', 'Wien'
+  2, 'Max Bauer', 'max@example.com', 'Graz'
+}
+
+Records produkte(id, name, preis, lagerbestand) {
+  1, 'Tastatur', 49.90, 20
+  2, 'Maus', 19.90, 35
+}
+
+Records bestellungen(id, kunden_id, bestelldatum, status) {
+  1, 1, '2026-01-10 10:00:00', 'offen'
+  2, 2, '2026-01-11 14:30:00', 'versendet'
+}
+
+Records bestellpositionen(id, bestellung_id, produkt_id, menge, einzelpreis) {
+  1, 1, 1, 1, 49.90
+  2, 1, 2, 2, 19.90
+  3, 2, 2, 1, 19.90
+}
