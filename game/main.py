@@ -99,16 +99,23 @@ def main():
         try:
             pygame.mixer.music.load(sounds / "background_music.wav")
             pygame.mixer.music.set_volume(0.3)
-        except (pygame.error, OSError):
-            music_started = True
-        try:
+            
             voice = pygame.mixer.Sound(sounds / "voice.mp3")
             voice.set_volume(0.8)
-            voice.play()
+            
+
+            # delay voice and music by 1 seconds
+            pygame.time.set_timer(pygame.USEREVENT, 500, loops=1) 
+
+
         except (pygame.error, OSError):
             voice = None
+            music_started = True
     else:
+        voice = None
         music_started = True
+
+        
 
     running = True
     try:
@@ -120,10 +127,37 @@ def main():
                 except pygame.error:
                     pass
                 music_started = True
+
+
+
+
             for event in pygame.event.get():
-                if event.type == pygame.QUIT:
+
+                if event.type == pygame.USEREVENT:
+                    if voice:
+                        voice.play()
+
+                elif event.type == pygame.QUIT:
                     running = False
                     break
+
+                if game is not None:
+                    game.handle_event(event)
+                    continue
+
+                action = title.action(event, screen.get_size())
+                if action == "EXIT":
+                    running = False
+                    break
+                if action == "START":
+                    game = Game(screen, *screen.get_size())
+
+
+
+
+
+
+
                 if game is not None:
                     game.handle_event(event)
                     continue
